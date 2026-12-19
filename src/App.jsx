@@ -17,7 +17,7 @@ import CustomCursor from './components/CustomCursor';
 function CafeSite() {
   return (
     <div className="app">
-      <Navbar cartCount={0} onCartClick={() => {}} />
+      <Navbar />
       
       <main>
         <HeroSection />

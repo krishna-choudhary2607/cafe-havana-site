@@ -45,23 +45,25 @@ const Navbar = ({ cartCount, onCartClick }) => {
 
         {/* Actions */}
         <div className="nav-actions">
-          <button className="cart-btn" onClick={onCartClick} aria-label="Open cart">
-            <ShoppingCart size={20} />
-            <AnimatePresence>
-              {cartCount > 0 && (
-                <motion.span
-                  key={cartCount}
-                  className="cart-badge"
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                >
-                  {cartCount}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </button>
+          {onCartClick && (
+            <button className="cart-btn" onClick={onCartClick} aria-label="Open cart">
+              <ShoppingCart size={20} />
+              <AnimatePresence>
+                {cartCount > 0 && (
+                  <motion.span
+                    key={cartCount}
+                    className="cart-badge"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                  >
+                    {cartCount}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+          )}
 
           <button
             className="btn-primary desktop-book"
