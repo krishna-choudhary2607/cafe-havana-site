@@ -31,6 +31,9 @@ const Reservation = () => {
           setIsSubmitted(false);
           setFormData({ name: '', phone: '', email: '', date: '', time: '', guests: '2', request: '' });
         }, 5000);
+      } else {
+        const data = await response.json().catch(() => ({}));
+        alert(data.error || 'Failed to submit reservation. Please try again.');
       }
     } catch (err) {
       alert('Failed to submit reservation. Please try again.');

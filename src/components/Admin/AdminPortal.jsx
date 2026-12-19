@@ -33,6 +33,10 @@ const AdminPortal = () => {
       
       // Fetch Orders
       const resOrders = await fetch('/api/orders', { headers });
+      if (resOrders.status === 401) {
+        clearSession();
+        return;
+      }
       if (resOrders.ok) {
         const savedOrders = await resOrders.json();
         setOrders(savedOrders.reverse()); // newest first
@@ -40,6 +44,10 @@ const AdminPortal = () => {
       
       // Fetch Reservations
       const resResv = await fetch('/api/reservations', { headers });
+      if (resResv.status === 401) {
+        clearSession();
+        return;
+      }
       if (resResv.ok) {
         const savedResv = await resResv.json();
         setReservations(savedResv.reverse());
@@ -47,6 +55,10 @@ const AdminPortal = () => {
 
       // Fetch Stats
       const resStats = await fetch('/api/admin/stats', { headers });
+      if (resStats.status === 401) {
+        clearSession();
+        return;
+      }
       if (resStats.ok) {
         const statsData = await resStats.json();
         setStats(statsData);
@@ -86,19 +98,49 @@ const AdminPortal = () => {
         setAuthToken(data.token);
         setUserRole(data.role);
         setLoggedInUser(data.username);
+        setPassword('');
         setIsAuthenticated(true);
         
-        // Fetch config
-        const confRes = await fetch('/api/config');
+        // Fetch config (authenticated)
+        const confRes = await fetch('/api/config', {
+          headers: { 'Authorization': `Bearer ${data.token}` }
+        });
         if (confRes.ok) {
           const config = await confRes.json();
           setUpiId(config.upiId || '');
         }
       } else {
+        setPassword('');
         alert('Invalid credentials');
       }
     } catch (err) {
       alert('Network error during login');
+    }
+  };
+
+  const clearSession = () => {
+    setIsAuthenticated(false);
+    setAuthToken('');
+    setUserRole('');
+    setLoggedInUser('');
+    setOrders([]);
+    setReservations([]);
+    setStaffList([]);
+    setSelectedOrder(null);
+    setSelectedTable(null);
+    setSelectedReservation(null);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+    } catch (err) {
+      console.error(err);
+    } finally {
+      clearSession();
     }
   };
 
@@ -112,6 +154,9 @@ const AdminPortal = () => {
       if (res.ok) {
         setIsEditingUpi(false);
         alert('UPI ID saved for receiving payments!');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Failed to save UPI ID');
       }
     } catch (err) {
       console.error('Failed to save UPI ID', err);
@@ -147,7 +192,7 @@ const AdminPortal = () => {
   const handleDeleteStaff = async (staffUsername) => {
     if (!window.confirm(`Are you sure you want to delete ${staffUsername}?`)) return;
     try {
-      const res = await fetch(`/api/admin/users/${staffUsername}`, {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(staffUsername)}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
@@ -164,7 +209,7 @@ const AdminPortal = () => {
 
   const markAsCompleted = async (orderId) => {
     try {
-      await fetch(`/api/orders/${orderId}`, {
+      await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
         body: JSON.stringify({ status: 'completed' })
@@ -192,7 +237,7 @@ const AdminPortal = () => {
 
   const updateReservationStatus = async (id, status) => {
     try {
-      await fetch(`/api/reservations/${id}`, {
+      await fetch(`/api/reservations/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
         body: JSON.stringify({ status })
@@ -285,6 +330,13 @@ const AdminPortal = () => {
             onClick={() => window.open('/print-qrs.html', '_blank')}
           >
             Manage Table QR Codes
+          </button>
+          <button
+            className="btn-outline"
+            style={{ marginTop: '8px', width: '100%', fontSize: '0.8rem', borderColor: '#f44336', color: '#f44336' }}
+            onClick={handleLogout}
+          >
+            Logout
           </button>
         </div>
         
@@ -485,7 +537,7 @@ const AdminPortal = () => {
                 <div className="bill-qr-section">
                   <p>Scan to Pay via UPI</p>
                   <img 
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=CafeHavana&am=${(combinedBill.total * 1.05).toFixed(2)}`)}`} 
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${encodeURIComponent(upiId)}&pn=CafeHavana&am=${(combinedBill.total * 1.05).toFixed(2)}`)}`} 
                     alt="Payment QR Code" 
                     className="qr-code"
                   />
@@ -568,7 +620,7 @@ const AdminPortal = () => {
             <h3 style={{ color: '#fff', marginBottom: '15px' }}>Current Active Employees</h3>
             <ul style={{ listStyle: 'none', padding: 0 }}>
               {staffList.map(staff => (
-                <li key={staff.id} style={{ display: 'flex', justifyContent: 'between', alignItems: 'center', padding: '12px', borderBottom: '1px solid #333', background: '#222', borderRadius: '4px', marginBottom: '8px' }}>
+                <li key={staff.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', borderBottom: '1px solid #333', background: '#222', borderRadius: '4px', marginBottom: '8px' }}>
                   <div style={{ flex: 1 }}>
                     <span style={{ color: '#fff', fontWeight: 'bold' }}>{staff.username}</span> 
                     <span style={{ marginLeft: '10px', fontSize: '0.8rem', background: 'rgba(212, 175, 55, 0.2)', color: 'var(--color-accent)', padding: '2px 6px', borderRadius: '4px' }}>{staff.role}</span>

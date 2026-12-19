@@ -80,16 +80,46 @@ export async function initDatabase() {
     )
   `);
 
-  // Seed default admin account if users table is empty
-  const users = await query('SELECT * FROM users');
+  // 4. Create Table Tokens Table (persists across Render redeploys)
+  await run(`
+    CREATE TABLE IF NOT EXISTS table_tokens (
+      tableNumber INT PRIMARY KEY,
+      token VARCHAR(64) NOT NULL
+    )
+  `);
+
+  // 5. Create Cafe Config Table (persists across Render redeploys)
+  await run(`
+    CREATE TABLE IF NOT EXISTS cafe_config (
+      configKey VARCHAR(100) PRIMARY KEY,
+      configValue TEXT NOT NULL
+    )
+  `);
+
+  // 6. Create Sessions Table (persistent, expiring admin sessions)
+  await run(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token VARCHAR(128) PRIMARY KEY,
+      username VARCHAR(255) NOT NULL,
+      role VARCHAR(50) NOT NULL,
+      expiresAt BIGINT NOT NULL
+    )
+  `);
+
+  // Seed default admin account if users table is empty (NO hardcoded fallback password)
+  const users = await query('SELECT id FROM users LIMIT 1');
   if (users.length === 0) {
-    const adminPassword = process.env.ADMIN_PASSWORD || 'krishna123';
-    const hashedPassword = await bcrypt.hash(adminPassword, 10);
-    await run(
-      'INSERT INTO users (username, password, role) VALUES (?, ?, ?)',
-      ['admin', hashedPassword, 'admin']
-    );
-    console.log('[DB] Seeded default admin account in MySQL (username: admin)');
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (!adminPassword || adminPassword.length < 8) {
+      console.warn('[DB] ADMIN_PASSWORD is not set (or shorter than 8 characters). Skipping automatic admin account seeding. Set ADMIN_PASSWORD in your environment variables.');
+    } else {
+      const hashedPassword = await bcrypt.hash(adminPassword, 12);
+      await run(
+        'INSERT INTO users (username, password, role) VALUES (?, ?, ?)',
+        ['admin', hashedPassword, 'admin']
+      );
+      console.log('[DB] Seeded admin account in MySQL (username: admin)');
+    }
   }
 }
 

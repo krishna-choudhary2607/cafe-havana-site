@@ -89,33 +89,68 @@
             document.getElementById('baseUrl').value = currentUrl;
         }
 
-        let currentPassword = '';
+        let authToken = '';
 
-        async function getPassword() {
-            if (currentPassword) return currentPassword;
-            const pwd = prompt("Enter Admin Password:");
-            if (pwd) currentPassword = pwd;
-            return currentPassword;
+        async function ensureToken() {
+            if (authToken) return authToken;
+            const username = prompt("Enter Admin Username:", "admin");
+            if (!username) return '';
+            const password = prompt("Enter Admin Password:");
+            if (!password) return '';
+
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            if (!res.ok) {
+                throw new Error('Invalid Admin Credentials');
+            }
+            const data = await res.json();
+            if (data.role !== 'admin') {
+                throw new Error('Only Super Admin can manage Table QR codes');
+            }
+            authToken = data.token;
+            return authToken;
+        }
+
+        function getAuthHeaders(token) {
+            return {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            };
         }
 
         async function generateQRs() {
             let baseUrl = document.getElementById('baseUrl').value.trim();
             if(!baseUrl) return alert('Please enter your website URL');
-            if(baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-
-            const password = await getPassword();
-            if (!password) return;
+            try {
+                const parsed = new URL(baseUrl);
+                if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                    return alert('URL must start with http:// or https://');
+                }
+                baseUrl = parsed.origin + parsed.pathname.replace(/\/+$/, '');
+            } catch {
+                return alert('Please enter a valid website URL (e.g. https://cafe-havana-site.onrender.com)');
+            }
 
             try {
+                const token = await ensureToken();
+                if (!token) return;
+
                 const response = await fetch('/api/table-tokens', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password })
+                    headers: getAuthHeaders(token),
+                    body: JSON.stringify({})
                 });
 
+                if (response.status === 401 || response.status === 403) {
+                    authToken = '';
+                    throw new Error('Session expired or unauthorized. Please try again.');
+                }
                 if (!response.ok) {
-                    currentPassword = ''; // reset on failure
-                    throw new Error('Invalid Admin Password');
+                    throw new Error('Failed to load table tokens');
                 }
 
                 const data = await response.json();
@@ -124,24 +159,47 @@
                 const grid = document.getElementById('qrGrid');
                 grid.innerHTML = '';
 
-                const tableNumbers = Object.keys(tokens).map(Number).sort((a, b) => a - b);
+                const tableNumbers = Object.keys(tokens).map(Number).filter(n => Number.isInteger(n)).sort((a, b) => a - b);
 
                 tableNumbers.forEach(i => {
-                    const token = tokens[i];
-                    const tableUrl = `${baseUrl}/order?table=${i}&token=${token}`;
+                    const tableToken = String(tokens[i]);
+                    const tableUrl = `${baseUrl}/order?table=${i}&token=${encodeURIComponent(tableToken)}`;
                     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(tableUrl)}`;
                     
-                    grid.innerHTML += `
-                        <div class="qr-card">
-                            <img src="${qrUrl}" alt="Table ${i} QR" loading="lazy">
-                            <h2>Table ${i}</h2>
-                            <p>Scan to Order</p>
-                            <div style="margin-top: 10px; display: flex; gap: 5px; justify-content: center;">
-                                <button onclick="regenerateToken(${i})" style="background: #e74c3c; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">Regenerate</button>
-                                <button onclick="removeTable(${i})" style="background: #333; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">Remove</button>
-                            </div>
-                        </div>
-                    `;
+                    const card = document.createElement('div');
+                    card.className = 'qr-card';
+
+                    const img = document.createElement('img');
+                    img.src = qrUrl;
+                    img.alt = `Table ${i} QR`;
+                    img.loading = 'lazy';
+
+                    const title = document.createElement('h2');
+                    title.textContent = `Table ${i}`;
+
+                    const subtitle = document.createElement('p');
+                    subtitle.textContent = 'Scan to Order';
+
+                    const actions = document.createElement('div');
+                    actions.style.cssText = 'margin-top: 10px; display: flex; gap: 5px; justify-content: center;';
+
+                    const regenBtn = document.createElement('button');
+                    regenBtn.textContent = 'Regenerate';
+                    regenBtn.style.cssText = 'background: #e74c3c; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;';
+                    regenBtn.addEventListener('click', () => regenerateToken(i));
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.textContent = 'Remove';
+                    removeBtn.style.cssText = 'background: #333; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;';
+                    removeBtn.addEventListener('click', () => removeTable(i));
+
+                    actions.appendChild(regenBtn);
+                    actions.appendChild(removeBtn);
+                    card.appendChild(img);
+                    card.appendChild(title);
+                    card.appendChild(subtitle);
+                    card.appendChild(actions);
+                    grid.appendChild(card);
                 });
             } catch (err) {
                 alert(err.message || "Failed to fetch secure tokens.");
@@ -149,21 +207,22 @@
         }
         
         async function addTable() {
-            const password = await getPassword();
-            if (!password) return;
-            
             const tableInput = document.getElementById('newTableNumber').value;
-            const payload = { password };
+            const payload = {};
             if (tableInput) payload.tableNumber = parseInt(tableInput, 10);
             
             try {
+                const token = await ensureToken();
+                if (!token) return;
+
                 const response = await fetch('/api/table-tokens/add', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAuthHeaders(token),
                     body: JSON.stringify(payload)
                 });
                 if (!response.ok) {
                     const errData = await response.json();
+                    if (response.status === 401) authToken = '';
                     throw new Error(errData.error || 'Server Error');
                 }
                 
@@ -178,16 +237,20 @@
 
         async function removeTable(tableNumber) {
             if(!confirm(`Are you sure you want to PERMANENTLY REMOVE Table ${tableNumber}?`)) return;
-            const password = await getPassword();
-            if (!password) return;
             
             try {
+                const token = await ensureToken();
+                if (!token) return;
+
                 const response = await fetch('/api/table-tokens/delete', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password, tableNumber })
+                    headers: getAuthHeaders(token),
+                    body: JSON.stringify({ tableNumber })
                 });
-                if (!response.ok) throw new Error('Failed to delete table');
+                if (!response.ok) {
+                    if (response.status === 401) authToken = '';
+                    throw new Error('Failed to delete table');
+                }
                 
                 generateQRs();
             } catch(err) {
@@ -198,18 +261,19 @@
         async function regenerateToken(tableNumber) {
             if(!confirm(`Are you sure you want to regenerate the QR code for Table ${tableNumber}? The old printed QR code will stop working immediately!`)) return;
             
-            const password = await getPassword();
-            if (!password) return;
-            
             try {
+                const token = await ensureToken();
+                if (!token) return;
+
                 const response = await fetch('/api/table-tokens/regenerate', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password, tableNumber })
+                    headers: getAuthHeaders(token),
+                    body: JSON.stringify({ tableNumber })
                 });
 
                 if (!response.ok) {
-                    throw new Error('Invalid Admin Password or Server Error');
+                    if (response.status === 401) authToken = '';
+                    throw new Error('Unauthorized or Server Error');
                 }
                 
                 alert(`Successfully generated new secure QR code for Table ${tableNumber}. Please re-print your codes!`);

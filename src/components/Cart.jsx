@@ -18,21 +18,17 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity, clearCart })
       return;
     }
 
-    const order = {
-      id: Date.now().toString(),
-      tableNumber,
+    const orderPayload = {
+      tableNumber: Number(tableNumber),
       token,
-      items,
-      total,
-      date: new Date().toISOString(),
-      status: 'pending'
+      items: items.map(({ id, quantity }) => ({ id, quantity }))
     };
 
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(order)
+        body: JSON.stringify(orderPayload)
       });
       
       if (!res.ok) {

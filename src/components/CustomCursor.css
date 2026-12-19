@@ -1,5 +1,10 @@
-/* Hide native cursor globally */
-body, a, button, input, textarea, select {
+/* Hide native cursor only when CustomCursor is active */
+body.custom-cursor-active,
+body.custom-cursor-active a,
+body.custom-cursor-active button,
+body.custom-cursor-active input,
+body.custom-cursor-active textarea,
+body.custom-cursor-active select {
   cursor: none !important;
 }
 

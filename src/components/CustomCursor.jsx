@@ -14,6 +14,10 @@ const CustomCursor = () => {
   const [isHovering, setIsHovering] = React.useState(false);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || 'ontouchstart' in window) return;
+
+    document.body.classList.add('custom-cursor-active');
+
     const moveCursor = (e) => {
       cursorX.set(e.clientX - 16); // offset by half width (32px / 2)
       cursorY.set(e.clientY - 16);
@@ -36,6 +40,7 @@ const CustomCursor = () => {
     window.addEventListener('mouseover', handleMouseOver);
 
     return () => {
+      document.body.classList.remove('custom-cursor-active');
       window.removeEventListener('mousemove', moveCursor);
       window.removeEventListener('mouseover', handleMouseOver);
     };
