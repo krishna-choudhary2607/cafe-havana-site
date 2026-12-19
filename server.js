@@ -123,11 +123,11 @@ const orderLimiter = rateLimit({
 });
 
 const reservationLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 15,
+  windowMs: 30 * 60 * 1000,
+  max: 2,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many reservation requests. Please try again later.' }
+  message: { error: 'Too many reservation requests. Maximum 2 reservations allowed per 30 minutes.' }
 });
 
 app.use('/api', apiLimiter);
